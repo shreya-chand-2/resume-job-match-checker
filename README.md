@@ -17,6 +17,7 @@ Paste a resume and a job description to see the match percentage, the matched sk
 - Picks up listed skills that are not in the dictionary
 - Understands "not required" and expands MERN / MEAN stack
 - Suggests similar skills you already have, and copies a short report
+- Upload or drag and drop PDF and TXT files, read locally with pdf.js
 - Custom aliases, ignore list and adjustable weights
 
 ## Files
@@ -25,6 +26,7 @@ Paste a resume and a job description to see the match percentage, the matched sk
 | `matcher.js` | Matching logic |
 | `index.html` | User interface |
 | `test.js` | Tests |
+| `vendor/` | pdf.js by Mozilla (Apache-2.0), used to read PDFs |
 
 ## How it works
 1. Finds skills in both texts using a dictionary of aliases, longest alias first.
@@ -36,4 +38,4 @@ Paste a resume and a job description to see the match percentage, the matched sk
 - English text only.
 - Skills outside the dictionary are found only when written as a list.
 - Complex sentences can confuse negation and importance detection.
-- No PDF upload; paste the text or load a .txt file.
+- Scanned (image only) PDFs cannot be read; paste the text instead.

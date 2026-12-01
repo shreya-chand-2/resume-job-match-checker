@@ -194,6 +194,20 @@
         names.set(name.toLowerCase(), name);
       }
     }
+    // Also read sentences like "experience with Snowflake and Databricks"
+    const PHRASE = /\b(?:experience|knowledge|proficiency|proficient|familiarity|familiar|expertise|hands[- ]on)[ \t]+(?:with|in|of)[ \t]+([^.;:\n()]+)/gi;
+    const NOT_SKILL = /^(computer|science|software|engineering|english|hindi|web|the|a|an|this|that|similar|related|modern|basic)\b/i;
+    for (const { line } of lines) {
+      for (const [, phrase] of line.matchAll(PHRASE)) {
+        for (const part of phrase.split(/,|\/|\band\b|\bor\b/i)) {
+          const name = part.trim().replace(/[ \t]+(is|are|would|will)\b.*$/i, "");
+          const properNoun = /^[A-Z][\w+#.-]*([ \t][A-Z][\w+#.-]*)?$/.test(name);
+          if (name.length > 1 && properNoun && !NOT_SKILL.test(name) && !PROSE.test(name) && !findSkills(name, SKILLS).length)
+            names.set(name.toLowerCase(), name);
+        }
+      }
+    }
+
     return [...names.values()].map(n => ({ name: n, category: "other", aliases: [n] }));
   }
 

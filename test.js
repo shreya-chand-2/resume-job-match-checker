@@ -47,6 +47,10 @@ test("negation ends before 'skilled'", () => assert.equal(got("No experience in 
 test("MERN expands to four skills", () => assert.equal(got("MongoDB, Express, React, Node.js", "MERN stack developer").score, 100));
 test("known skill inside a sentence", () => assert.deepEqual(got("Python", "We need Python and Kafka experience.").x, ["Kafka"]));
 test("similar skill hint", () => assert.ok(got("MySQL", "PostgreSQL").missing[0].tip));
+test("unknown skills inside a sentence", () =>
+  assert.deepEqual(got("Python", "Python. Experience with Snowflake and Databricks.").x.sort(), ["Databricks", "Snowflake"]));
+test("degree subjects are not skills", () =>
+  assert.deepEqual(got("Python", "Python. Knowledge of Computer Science is a plus.").x, []));
 test("custom rule", () => assert.equal(got("apache kafka", "Kafka", { custom: "Kafka = apache kafka" }).score, 100));
 test("ignore list", () => assert.equal(got("Python", "Python, Docker", { ignore: "docker" }).score, 100));
 test("empty input", () => assert.ok(analyze("", "Python").error));

@@ -31,21 +31,37 @@
   .tip { color: #2457d6; display: block; font-size: 13px; }
   #verdict { font-weight: 700; }
   #error { color: #b3261e; font-weight: 600; }
+
+  body { background: linear-gradient(180deg, #101a3a 0, #243b82 320px, #eef1f8 320px); background-repeat: no-repeat; background-color: #eef1f8; min-height: 100vh; }
+  header { color: #fff; text-align: center; padding: 14px 0 6px; }
+  header h1 { font-size: 32px; }
+  header p { margin: 4px 0; color: #cdd7ff; }
+  .card { border: 0; border-radius: 14px; box-shadow: 0 6px 20px rgba(16, 26, 58, .10); padding: 18px; }
+  .drop { border: 2px dashed #b7c2e6; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 13px; }
+  .over textarea, .over .drop { border-color: #2457d6; background: #eef3ff; }
+  .status { display: block; color: #17602f; }
+  .status.bad { color: #b3261e; }
+  .actions { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 6px 20px rgba(16, 26, 58, .10); }
+  .result { display: flex; flex-wrap: wrap; gap: 22px; align-items: center; }
+  #ring { width: 140px; height: 140px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  #score { width: 108px; height: 108px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 32px; }
+  #verdict { font-size: 20px; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid #f2a900; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Resume-Job Match Checker</h1>
-  <small>See how well your resume fits a job and what to add first. Runs fully on your computer.</small>
+  <header><h1>Resume-Job Match Checker</h1>
+  <p>See how well your resume fits a job and what to add first. Your files never leave your computer.</p></header>
 
   <div class="grid">
     <div class="card"><h2>Resume</h2>
       <textarea id="resume" placeholder="Paste resume text here"></textarea>
-      <input type="file" id="resumeFile" accept=".txt,.md">
+      <div class="drop">Upload or drag a PDF or TXT file: <input type="file" id="resumeFile" accept=".pdf,.txt,.md" aria-label="Upload resume file"><span class="status" id="resumeStatus" role="status"></span></div>
     </div>
     <div class="card"><h2>Job description</h2>
       <textarea id="jd" placeholder="Paste job description here"></textarea>
-      <input type="file" id="jdFile" accept=".txt,.md">
+      <div class="drop">Upload or drag a PDF or TXT file: <input type="file" id="jdFile" accept=".pdf,.txt,.md" aria-label="Upload jd file"><span class="status" id="jdStatus" role="status"></span></div>
     </div>
   </div>
 
@@ -62,7 +78,7 @@
     </p>
   </details>
 
-  <div class="row">
+  <div class="row actions">
     <button class="primary" id="go">Check match</button>
     <button id="sample">Load sample</button>
     <button id="clear">Clear</button>
@@ -70,12 +86,13 @@
   </div>
 
   <div id="out" hidden>
-    <div class="card">
-      <div id="score"></div>
-      <progress id="bar" max="100"></progress>
-      <div id="verdict"></div>
-      <div id="summary"></div>
-      <div class="row"><button id="copy">Copy report</button></div>
+    <div class="card result">
+      <div id="ring"><div id="score"></div></div>
+      <div>
+        <div id="verdict"></div>
+        <div id="summary"></div>
+        <div class="row"><button id="copy">Copy report</button></div>
+      </div>
     </div>
     <div class="card"><h2>Matched skills</h2><div id="matched"></div></div>
     <div class="card"><h2>Add these first</h2><div id="first"></div></div>
@@ -102,7 +119,9 @@ function run() {
   if (r.error) return;
 
   $("score").textContent = r.score + "%";
-  $("bar").value = r.score;
+  const colour = r.score >= 75 ? "#1e8e4e" : r.score >= 50 ? "#d98a00" : "#c0372c";
+  $("ring").style.background = `conic-gradient(${colour} ${r.score}%, #e6e9f2 0)`;
+  $("out").scrollIntoView({ behavior: "smooth" });
   $("summary").textContent = `${r.matched.length} of ${r.matched.length + r.missing.length} requirements matched. `
     + `Weighted score: ${r.earned} / ${r.total} points.`
     + (r.matched.length + r.missing.length < 3 ? " Very few skills found, so treat this score with caution." : "");
@@ -132,14 +151,63 @@ let report = "";
 $("copy").onclick = () => navigator.clipboard.writeText(report)
   .then(() => $("copy").textContent = "Copied", () => prompt("Copy the report:", report));
 $("go").onclick = () => { $("copy").textContent = "Copy report"; run(); };
-$("clear").onclick = () => { $("resume").value = $("jd").value = $("error").textContent = ""; $("out").hidden = true; };
+$("clear").onclick = () => { $("resume").value = $("jd").value = $("error").textContent = ""; $("out").hidden = true; $("resumeStatus").textContent = $("jdStatus").textContent = ""; };
 $("sample").onclick = () => {
   $("resume").value = "Priya Sharma - 2nd year CSE\nSkills: JS, ReactJS, HTML5, CSS3, Python 3.11, MySQL, GitHub\nProjects: library app using node and express, MongoDB.\nI have no experience in Docker yet.";
   $("jd").value = "Full Stack Developer Intern (React)\n\nRequirements:\n- JavaScript (ES6), React.js 18\n- Node.js and REST APIs\n- SQL\n- Git\n- Docker\n\nNice to have:\n- AWS or Azure\n- TypeScript\n- Good communication";
   run();
 };
-for (const [file, box] of [["resumeFile", "resume"], ["jdFile", "jd"]])
-  $(file).onchange = async e => { if (e.target.files[0]) $(box).value = await e.target.files[0].text(); };
+// The PDF reader is loaded only when a PDF is first used
+const loadScript = src => new Promise((ok, fail) => {
+  const s = document.createElement("script");
+  s.src = src; s.onload = ok; s.onerror = () => fail(new Error("Could not load " + src + ". Extract the whole zip first."));
+  document.head.appendChild(s);
+});
+let pdfReady;
+async function pdfText(file) {
+  pdfReady = pdfReady || loadScript("vendor/pdf.worker.js").then(() => loadScript("vendor/pdf.js"));
+  await pdfReady;
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let text = "";
+  for (let n = 1; n <= doc.numPages; n++) {
+    const content = await (await doc.getPage(n)).getTextContent();
+    for (const item of content.items) text += item.str + (item.hasEOL ? "\n" : "");
+    text += "\n";
+  }
+  return text.trim();
+}
+
+async function readFile(file, box) {
+  if (!file) return;
+  const status = $(box + "Status");
+  const say = (message, bad) => { status.textContent = message; status.className = bad ? "status bad" : "status"; };
+  $("out").hidden = true;
+  $(box).value = "";
+  if (!/\.(pdf|txt|md)$/i.test(file.name)) return say("Only PDF, TXT or MD files are supported.", true);
+  if (file.size > 5 * 1024 * 1024) return say("File is larger than 5 MB.", true);
+  say("Reading " + file.name + "...");
+  try {
+    const text = /\.pdf$/i.test(file.name) ? await pdfText(file) : await file.text();
+    if (!text.trim()) return say("No text found. This looks like a scanned PDF: paste the text instead.", true);
+    $(box).value = text;
+    say("Loaded " + file.name + ". Check the text above.");
+  } catch (e) {
+    say("Could not read this file (damaged or password protected?). Paste the text instead.", true);
+    console.error(e);
+  }
+}
+
+for (const box of ["resume", "jd"]) {
+  const input = $(box + "File"), card = input.closest(".card");
+  input.onchange = () => { readFile(input.files[0], box); input.value = ""; };
+  card.ondragover = e => { e.preventDefault(); card.classList.add("over"); };
+  card.ondragleave = () => card.classList.remove("over");
+  card.ondrop = e => {
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault(); card.classList.remove("over");
+    readFile(e.dataTransfer.files[0], box);
+  };
+}
 </script>
 </body>
 </html>
