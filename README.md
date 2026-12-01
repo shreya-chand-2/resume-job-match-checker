@@ -15,6 +15,8 @@ Paste a resume and a job description to see the match percentage, the matched sk
 - Ignores negated skills ("no experience in Docker")
 - Treats "AWS or Azure" as one requirement
 - Picks up listed skills that are not in the dictionary
+- Understands "not required" and expands MERN / MEAN stack
+- Suggests similar skills you already have, and copies a short report
 - Custom aliases, ignore list and adjustable weights
 
 ## Files

@@ -40,6 +40,13 @@ test("AWS or Azure is one requirement", () => assert.equal(got("Azure", "Experie
 test("unknown skill from unseen data", () => assert.deepEqual(got("Python", "Skills: Python, Solidity, Blender").x, ["Solidity", "Blender"]));
 test("brackets do not create junk skills", () =>
   assert.deepEqual(got("Python", "Preferred:\n- AWS (EC2, S3)").x, ["AWS"]));
+test("'not required' skill is skipped", () => assert.equal(got("Git", "Git. Docker is not required.").score, 100));
+test("negation after the skill", () => assert.deepEqual(got("Python. Docker: no experience", "Python, Docker").x, ["Docker"]));
+test("'do not have experience'", () => assert.deepEqual(got("I do not have experience in AWS. Python", "AWS, Python").x, ["AWS"]));
+test("negation ends before 'skilled'", () => assert.equal(got("No experience in Java, skilled in Python", "Python").score, 100));
+test("MERN expands to four skills", () => assert.equal(got("MongoDB, Express, React, Node.js", "MERN stack developer").score, 100));
+test("known skill inside a sentence", () => assert.deepEqual(got("Python", "We need Python and Kafka experience.").x, ["Kafka"]));
+test("similar skill hint", () => assert.ok(got("MySQL", "PostgreSQL").missing[0].tip));
 test("custom rule", () => assert.equal(got("apache kafka", "Kafka", { custom: "Kafka = apache kafka" }).score, 100));
 test("ignore list", () => assert.equal(got("Python", "Python, Docker", { ignore: "docker" }).score, 100));
 test("empty input", () => assert.ok(analyze("", "Python").error));

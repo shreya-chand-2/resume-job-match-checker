@@ -11,7 +11,7 @@
   };
 
   // ---------- 2. Skill dictionary: "Name: alias, alias" grouped by category ----------
-  // A leading "~" means: do not match the name itself, only the aliases (ambiguous words).
+  // A leading "~" marks an ambiguous alias that is also checked for context.
   const GROUPS = {
     language: "JavaScript: js, java script, ecmascript, es6, vanilla js; TypeScript: ts; Python: py; Java; C++: cpp, c plus plus; C#: c sharp, csharp; C; R; Go: golang; PHP; Ruby; Kotlin; Swift; Rust; Dart; Scala; MATLAB; Bash: shell scripting, shell script",
     web: "HTML; CSS; Sass: scss; Tailwind CSS: tailwind, tailwindcss; Bootstrap",
@@ -20,6 +20,7 @@
     mobile: "React Native; Flutter; Android; iOS",
     database: "SQL; MySQL: my sql; PostgreSQL: postgres, postgre sql; MongoDB: mongo, mongo db; SQLite; Redis; Firebase; Oracle; NoSQL: no sql",
     cloud: "AWS: amazon web services; Azure: microsoft azure; GCP: google cloud, google cloud platform",
+    platform: "Kafka: apache kafka; RabbitMQ; Elasticsearch: elastic search; Hadoop; Apache Spark: pyspark; Nginx; Ansible; Keras; OpenCV; Matplotlib; Seaborn; Looker Studio; Cypress; WordPress; Photoshop; Canva; Tally; Cybersecurity: cyber security",
     devops: "Docker; Kubernetes: k8s; Git; GitHub: git hub; GitLab; CI/CD: cicd, ci cd, continuous integration; Jenkins; Linux; Terraform",
     data: "Machine Learning: ml; Deep Learning: dl; Artificial Intelligence: ai; NLP: natural language processing; Computer Vision; TensorFlow: tensor flow; PyTorch: torch; scikit-learn: sklearn, scikit learn; Pandas; NumPy; Data Analysis: data analytics; Data Visualization: data visualisation; Power BI: powerbi; Tableau; Excel: ms excel, microsoft excel; Statistics; Generative AI: genai, gen ai; LLM: llms, large language models",
     cs: "Data Structures and Algorithms: dsa, data structures & algorithms, data structures, algorithms; OOP: oops, object oriented programming, object-oriented programming; DBMS: database management; Operating Systems; Computer Networks: networking; System Design",
@@ -33,6 +34,16 @@
     "GitHub": ["Git"], "GitLab": ["Git"], "TypeScript": ["JavaScript"],
     "Tailwind CSS": ["CSS"], "Sass": ["CSS"], "Spring Boot": ["Spring"]
   };
+
+  // Similar skills: used only for a hint, they do not add to the score.
+  const SIMILAR = [["MySQL", "PostgreSQL", "SQLite", "Oracle"], ["AWS", "Azure", "GCP"],
+    ["React", "Angular", "Vue"], ["Django", "Flask", "FastAPI"], ["TensorFlow", "PyTorch", "Keras"],
+    ["Power BI", "Tableau", "Looker Studio"], ["GitHub", "GitLab"]];
+
+  // Stack names stand for several skills (upper case only, so "mean" is not a match).
+  const expandStacks = text => text
+    .replace(/\bMERN\b([ -][Ss]tack)?/g, "MongoDB, Express, React, Node.js,")
+    .replace(/\bMEAN[ -][Ss]tack\b/g, "MongoDB, Express, Angular, Node.js,");
 
   const SKILLS = [];
   for (const [category, list] of Object.entries(GROUPS)) {
@@ -98,11 +109,16 @@
   }
 
   // ---------- 4. "No experience in X" must not count ----------
-  const NEGATION = /\b(no (prior |hands[- ]on )?(experience|knowledge|exposure)|not (yet )?(familiar|experienced|proficient)|never (used|worked)|want(ing)? to learn|looking to learn|plan(ning)? to learn|yet to learn|currently learning|don'?t know)\b/i;
+  const NEGATION = /\b(no (prior |hands[- ]on )?(experience|knowledge|exposure)|not (yet )?(familiar|experienced|proficient)|(do|does) not (have|know)|don'?t have|never (used|worked)|want(ing)? to learn|looking to learn|plan(ning)? to learn|yet to learn|currently learning|don'?t know)\b/i;
+
+  // Negation written after the skill: "Docker is not required", "Docker: no experience"
+  const NEGATED_AFTER = /^(?:[ \t]*(?:,|\/|\band\b|\bor\b)[ \t]*[\w+#]+)*[ \t]*(?::|-|\bis\b|\bare\b)[ \t]*(?:no (?:prior )?(?:experience|knowledge)|not (?:required|needed|necessary|mandatory|known|learnt|learned))/i;
 
   function isNegated(text, hit) {
-    const before = text.slice(0, hit.start).split(/\.(?=\s)|[;!?\n]|\bbut\b|\bhowever\b/i).pop();
-    return NEGATION.test(before);
+    const before = text.slice(0, hit.start)
+      .split(/\.(?=\s)|[;!?\n]|\bbut\b|\bhowever\b|,[ \t]*(?=(?:skilled|proficient|experienced|strong|good|worked|know|familiar|i )\b)/i).pop();
+    const after = text.slice(hit.end).split(/\.(?=\s)|[;!?\n]/)[0];
+    return NEGATION.test(before) || NEGATED_AFTER.test(after);
   }
 
   // ---------- 5. Importance of each skill mention in the JD ----------
@@ -220,8 +236,8 @@
   function analyze(resume, jd, options = {}) {
     const config = { ...CONFIG, ...options, weights: { ...CONFIG.weights, ...options.weights } };
     const clean = s => String(s || "").normalize("NFKC").replace(/\r/g, "").replace(/[\u2010-\u2015]/g, "-");
-    resume = clean(resume);
-    jd = clean(jd);
+    resume = expandStacks(clean(resume));
+    jd = expandStacks(clean(jd));
     if (!resume.trim() || !jd.trim()) return { error: "Please paste both the resume and the job description." };
 
     const base = mergeSkills(SKILLS, parseCustom(options.custom));
@@ -291,6 +307,9 @@
         matched.push(item);
       } else {
         if (options_.some(o => negated.has(o.name))) item.warning = "resume says you have not learnt this yet";
+        const names = options_.map(o => o.name);
+        const close = SIMILAR.filter(g => names.some(n => g.includes(n))).flat().find(n => have.has(n));
+        if (close) item.tip = "you know " + close + ", which is similar: mention it";
         missing.push(item);
       }
     }

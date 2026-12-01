@@ -28,6 +28,8 @@
   .required { color: #b3261e; } .normal { color: #9a6200; } .preferred { color: #555e6e; }
   small { color: #5d6675; }
   .warn { color: #b3261e; display: block; font-size: 13px; }
+  .tip { color: #2457d6; display: block; font-size: 13px; }
+  #verdict { font-weight: 700; }
   #error { color: #b3261e; font-weight: 600; }
 </style>
 </head>
@@ -71,11 +73,13 @@
     <div class="card">
       <div id="score"></div>
       <progress id="bar" max="100"></progress>
+      <div id="verdict"></div>
       <div id="summary"></div>
+      <div class="row"><button id="copy">Copy report</button></div>
     </div>
+    <div class="card"><h2>Matched skills</h2><div id="matched"></div></div>
     <div class="card"><h2>Add these first</h2><div id="first"></div></div>
     <div class="card"><h2>Missing skills, ranked by importance</h2><div style="overflow-x:auto" id="missing"></div></div>
-    <div class="card"><h2>Matched skills</h2><div id="matched"></div></div>
     <div class="card"><h2>In your resume but not asked</h2><div id="extra"></div></div>
   </div>
 </main>
@@ -103,6 +107,11 @@ function run() {
     + `Weighted score: ${r.earned} / ${r.total} points.`
     + (r.matched.length + r.missing.length < 3 ? " Very few skills found, so treat this score with caution." : "");
 
+  $("verdict").textContent = r.score >= 75 ? "Strong match" : r.score >= 50 ? "Partial match: close the gaps below" : "Weak match: start with the skills below";
+  const names = list => list.map(x => x.name).join(", ") || "None";
+  report = `Match: ${r.score}%\nMatched: ${names(r.matched)}\nMissing (most important first): ${names(r.missing)}`;
+  const tip = x => x.tip ? `<span class="tip">${esc(x.tip)}</span>` : "";
+
   const warn = x => x.warning ? `<span class="warn">${esc(x.warning)}</span>` : "";
   $("first").innerHTML = r.missing.length
     ? "<ol>" + r.missing.slice(0, 3).map(m => `<li><b>${esc(m.name)}</b> (+${m.gain}% match): ${esc(m.reasons.join(", "))}</li>`).join("") + "</ol>"
@@ -110,7 +119,7 @@ function run() {
     : "Nothing is missing.";
   $("missing").innerHTML = r.missing.length
     ? "<table><tr><th>#</th><th>Skill</th><th>Importance</th><th>Why</th><th>Gain</th></tr>"
-      + r.missing.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.name)}${warn(m)}</td><td class="tag ${m.level}">${m.level === "normal" ? "mentioned" : m.level}</td><td>${esc(m.reasons.join(", "))}</td><td>+${m.gain}%</td></tr>`).join("")
+      + r.missing.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.name)}${warn(m)}${tip(m)}</td><td class="tag ${m.level}">${m.level === "normal" ? "mentioned" : m.level}</td><td>${esc(m.reasons.join(", "))}</td><td>+${m.gain}%</td></tr>`).join("")
       + "</table>"
     : "None";
   $("matched").innerHTML = r.matched.length
@@ -119,7 +128,10 @@ function run() {
   $("extra").innerHTML = r.extra.length ? r.extra.map(n => `<span class="chip plain">${esc(n)}</span>`).join("") : "None";
 }
 
-$("go").onclick = run;
+let report = "";
+$("copy").onclick = () => navigator.clipboard.writeText(report)
+  .then(() => $("copy").textContent = "Copied", () => prompt("Copy the report:", report));
+$("go").onclick = () => { $("copy").textContent = "Copy report"; run(); };
 $("clear").onclick = () => { $("resume").value = $("jd").value = $("error").textContent = ""; $("out").hidden = true; };
 $("sample").onclick = () => {
   $("resume").value = "Priya Sharma - 2nd year CSE\nSkills: JS, ReactJS, HTML5, CSS3, Python 3.11, MySQL, GitHub\nProjects: library app using node and express, MongoDB.\nI have no experience in Docker yet.";
