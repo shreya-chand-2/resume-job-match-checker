@@ -18,6 +18,8 @@ Paste a resume and a job description to see the match percentage, the matched sk
 - Understands "not required" and expands MERN / MEAN stack
 - Suggests similar skills you already have, and copies a short report
 - Upload or drag and drop PDF and TXT files, read locally with pdf.js
+- Sub-skills count for the parent skill (GitHub proves Git and version control)
+- Suggests skills often expected for the role, without changing the score
 - Custom aliases, ignore list and adjustable weights
 
 ## Files

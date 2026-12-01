@@ -25,6 +25,7 @@
     data: "Machine Learning: ml; Deep Learning: dl; Artificial Intelligence: ai; NLP: natural language processing; Computer Vision; TensorFlow: tensor flow; PyTorch: torch; scikit-learn: sklearn, scikit learn; Pandas; NumPy; Data Analysis: data analytics; Data Visualization: data visualisation; Power BI: powerbi; Tableau; Excel: ms excel, microsoft excel; Statistics; Generative AI: genai, gen ai; LLM: llms, large language models",
     cs: "Data Structures and Algorithms: dsa, data structures & algorithms, data structures, algorithms; OOP: oops, object oriented programming, object-oriented programming; DBMS: database management; Operating Systems; Computer Networks: networking; System Design",
     tools: "Figma; Postman; Jira; Selenium; Jest; JUnit; Unit Testing: unit tests; Agile: scrum; UI/UX: ui ux, ux design, ui design",
+    umbrella: "Version Control: source control; Cloud Computing: cloud platforms, cloud services; Databases: database; Frontend Frameworks: frontend framework, front end frameworks; Backend Development: back end development, backend",
     soft: "Communication: communication skills; Teamwork: team work, team player, collaboration; Problem Solving: problem-solving; Leadership; Time Management"
   };
 
@@ -34,6 +35,37 @@
     "GitHub": ["Git"], "GitLab": ["Git"], "TypeScript": ["JavaScript"],
     "Tailwind CSS": ["CSS"], "Sass": ["CSS"], "Spring Boot": ["Spring"]
   };
+
+  // Sub-skill -> parent skill. Knowing the left one also proves the right ones.
+  const PARTS = {
+    "Git": ["Version Control"], "AWS": ["Cloud Computing"], "Azure": ["Cloud Computing"], "GCP": ["Cloud Computing"],
+    "SQL": ["Databases"], "NoSQL": ["Databases"], "Firebase": ["Databases"], "Redis": ["Databases"], "Oracle": ["Databases"],
+    "React": ["Frontend Frameworks"], "Angular": ["Frontend Frameworks"], "Vue": ["Frontend Frameworks"], "Next.js": ["React"],
+    "Node.js": ["Backend Development"], "Django": ["Backend Development", "Python"], "Flask": ["Backend Development", "Python"],
+    "FastAPI": ["Backend Development", "Python"], "Express": ["Node.js"], "Spring Boot": ["Backend Development"],
+    "Deep Learning": ["Machine Learning"], "scikit-learn": ["Machine Learning"], "PyTorch": ["Deep Learning"],
+    "TensorFlow": ["Deep Learning"], "Keras": ["Deep Learning"], "LLM": ["Generative AI"]
+  };
+  for (const [child, parents] of Object.entries(PARTS))
+    IMPLIES[child] = [...new Set([...(IMPLIES[child] || []), ...parents])];
+  const UMBRELLAS = ["Version Control", "Cloud Computing", "Databases", "Frontend Frameworks", "Backend Development"];
+
+  // All parents of a skill, including parents of parents (GitHub -> Git -> Version Control)
+  function parentsOf(name) {
+    const found = [], queue = [name];
+    while (queue.length)
+      for (const parent of IMPLIES[queue.shift()] || [])
+        if (!found.includes(parent)) { found.push(parent); queue.push(parent); }
+    return found;
+  }
+
+  // Skills a role usually expects. Shown as suggestions only: they never change the score.
+  const ROLE_HINTS = [
+    { role: "Microsoft", when: /\bmicrosoft\b(?![ \t]+(excel|office|word|powerpoint|teams))/i, skills: ["GitHub", "Azure", "C#", ".NET"] },
+    { role: "software developer", when: /\b(software|developer|sde)\b/i, skills: ["Git", "GitHub", "Data Structures and Algorithms"] },
+    { role: "web developer", when: /\b(web|front[- ]?end|full[- ]?stack)\b/i, skills: ["HTML", "CSS", "JavaScript", "Git"] },
+    { role: "data / ML", when: /\b(machine learning|data (scientist|science|analyst))\b/i, skills: ["Python", "SQL", "Pandas", "Git"] }
+  ];
 
   // Similar skills: used only for a hint, they do not add to the score.
   const SIMILAR = [["MySQL", "PostgreSQL", "SQLite", "Oracle"], ["AWS", "Azure", "GCP"],
@@ -270,7 +302,7 @@
       if (!have.has(h.name)) have.set(h.name, { as: h.found, version: h.version, via: null });
     }
     for (const [name, info] of [...have])
-      for (const implied of IMPLIES[name] || [])
+      for (const implied of parentsOf(name))
         if (!have.has(implied)) have.set(implied, { as: info.as, version: "", via: name });
     have.forEach((_, name) => negated.delete(name));
 
@@ -288,11 +320,15 @@
       wanted.set(h.name, w);
     }
 
+    // "Databases: MySQL" asks for MySQL, so do not count the umbrella word again
+    for (const umbrella of UMBRELLAS)
+      if ([...wanted.keys()].some(n => parentsOf(n).includes(umbrella))) wanted.delete(umbrella);
+
     // Build requirements (alternatives are merged into one)
     const requirements = [], grouped = new Set();
     for (const group of findOrGroups(jd, jdHits)) {
       const names = [...new Set(group.map(h => h.name))]
-        .filter(n => !grouped.has(n) && wanted.get(n).count === 1);
+        .filter(n => !grouped.has(n) && wanted.has(n) && wanted.get(n).count === 1);
       if (names.length < 2) continue;
       names.forEach(n => grouped.add(n));
       requirements.push(names.map(n => wanted.get(n)));
@@ -336,10 +372,18 @@
     missing.sort(rank);
     missing.forEach(m => m.gain = Math.round(100 * (sum(matched) + m.weight) / total) - Math.round(100 * sum(matched) / total));
 
-    const extra = [...have.keys()].filter(n => !wanted.has(n));
+    const extra = [...have.keys()].filter(n => !wanted.has(n) && !UMBRELLAS.includes(n));
+    const suggested = new Map();
+    for (const hint of ROLE_HINTS) {
+      if (!hint.when.test(jd)) continue;
+      for (const name of hint.skills)
+        if (!wanted.has(name) && !have.has(name) && !ignored.has(name.toLowerCase()) && !suggested.has(name))
+          suggested.set(name, hint.role);
+    }
     return {
       score: Math.round(100 * sum(matched) / total),
-      earned: sum(matched), total, matched, missing, extra
+      earned: sum(matched), total, matched, missing, extra,
+      suggested: [...suggested].map(([name, role]) => ({ name, role }))
     };
   }
 

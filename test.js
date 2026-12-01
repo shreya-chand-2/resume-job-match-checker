@@ -51,6 +51,16 @@ test("unknown skills inside a sentence", () =>
   assert.deepEqual(got("Python", "Python. Experience with Snowflake and Databricks.").x.sort(), ["Databricks", "Snowflake"]));
 test("degree subjects are not skills", () =>
   assert.deepEqual(got("Python", "Python. Knowledge of Computer Science is a plus.").x, []));
+test("GitHub proves version control", () => assert.equal(got("GitHub", "Version control").score, 100));
+test("MySQL proves databases", () => assert.equal(got("MySQL", "Knowledge of databases").score, 100));
+test("sub-skill chain: PyTorch proves machine learning", () => assert.equal(got("PyTorch", "Machine Learning").score, 100));
+test("parent does not prove child", () => assert.equal(got("Version control", "GitHub").score, 0));
+test("umbrella word is not counted twice", () => assert.deepEqual(got("Python", "Python. Databases: MySQL").x, ["MySQL"]));
+test("Microsoft role suggests GitHub without changing score", () => {
+  const r = got("Python", "Microsoft internship. Python");
+  assert.ok(r.suggested.some(s => s.name === "GitHub")); assert.equal(r.score, 100);
+});
+test("Microsoft Excel is not a Microsoft role", () => assert.deepEqual(got("x Excel", "Microsoft Excel").suggested, []));
 test("custom rule", () => assert.equal(got("apache kafka", "Kafka", { custom: "Kafka = apache kafka" }).score, 100));
 test("ignore list", () => assert.equal(got("Python", "Python, Docker", { ignore: "docker" }).score, 100));
 test("empty input", () => assert.ok(analyze("", "Python").error));

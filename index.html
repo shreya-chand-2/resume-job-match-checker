@@ -97,6 +97,7 @@
     <div class="card"><h2>Matched skills</h2><div id="matched"></div></div>
     <div class="card"><h2>Add these first</h2><div id="first"></div></div>
     <div class="card"><h2>Missing skills, ranked by importance</h2><div style="overflow-x:auto" id="missing"></div></div>
+    <div class="card"><h2>Not written in the job, but often expected</h2><div id="suggested"></div><small>General suggestions for this kind of role. They do not change your score.</small></div>
     <div class="card"><h2>In your resume but not asked</h2><div id="extra"></div></div>
   </div>
 </main>
@@ -143,6 +144,9 @@ function run() {
     : "None";
   $("matched").innerHTML = r.matched.length
     ? r.matched.map(m => `<span class="chip">${esc(m.name)}${m.note ? " <small>(" + esc(m.note) + ")</small>" : ""}</span>${warn(m)}`).join("")
+    : "None";
+  $("suggested").innerHTML = r.suggested.length
+    ? r.suggested.map(s => `<span class="chip plain">${esc(s.name)} <small>(${esc(s.role)} role)</small></span>`).join("")
     : "None";
   $("extra").innerHTML = r.extra.length ? r.extra.map(n => `<span class="chip plain">${esc(n)}</span>`).join("") : "None";
 }
