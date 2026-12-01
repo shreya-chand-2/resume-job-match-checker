@@ -1,0 +1,54 @@
+// Run with: node test.js
+const assert = require("assert");
+const { analyze } = require("./matcher.js");
+
+let passed = 0, failed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log("PASS", name); }
+  catch (e) { failed++; console.log("FAIL", name, "->", e.message); }
+}
+const got = (resume, jd, opt) => {
+  const r = analyze(resume, jd, opt);
+  return { ...r, m: (r.matched || []).map(x => x.name).sort(), x: (r.missing || []).map(x => x.name) };
+};
+
+test("JS equals JavaScript, any case", () => assert.equal(got("js", "JAVASCRIPT").score, 100));
+test("versions are ignored for matching", () =>
+  assert.equal(got("python3, HTML5, Angular v17, java 8+", "Skills: Python 3.11, HTML, Angular, Java").score, 100));
+test("lower version gives a warning", () =>
+  assert.ok(got("Python 2.7", "Python 3").matched[0].warning));
+test("'3 years' is not a version", () =>
+  assert.ok(!got("Python 2", "Python 3 years experience").matched[0].warning));
+test("Java is not JavaScript", () => assert.deepEqual(got("JavaScript", "Java").x, ["Java"]));
+test("C, C++ and C# are different", () =>
+  assert.deepEqual(got("C++", "Skills: C, C++, C#").x.sort(), ["C", "C#"]));
+test("normal English words are not skills", () =>
+  assert.deepEqual(got("Python", "Python developer. You will go to the office, express ideas, excel in your role and rest well.").x, []));
+test("node.js does not also count as JS", () => assert.deepEqual(got("Node.js", "JavaScript, Node").x, ["JavaScript"]));
+test("email and domain names are not skills", () =>
+  assert.deepEqual(got("mail me at a@aws.com, Python", "Python, AWS").x, ["AWS"]));
+test("React.js, ReactJS and react are one", () => assert.equal(got("ReactJS", "react / React.js").score, 100));
+test("React Native is not React", () => assert.deepEqual(got("React Native", "React").x, ["React"]));
+test("MySQL proves SQL", () => assert.equal(got("MySQL", "SQL").score, 100));
+test("'no experience in' does not count", () => assert.deepEqual(got("Python. No experience in Docker or AWS.", "Python, Docker, AWS").m, ["Python"]));
+test("negation stops at 'but'", () => assert.equal(got("No experience in Java but skilled in Python", "Python").score, 100));
+test("required ranks above preferred", () =>
+  assert.deepEqual(got("Git", "Nice to have:\n- AWS\nRequirements:\n- Docker\n- Git").x, ["Docker", "AWS"]));
+test("same line: required and a plus", () =>
+  assert.deepEqual(got("Git", "AWS is a plus. Docker is required. Git.").x, ["Docker", "AWS"]));
+test("AWS or Azure is one requirement", () => assert.equal(got("Azure", "Experience with AWS or Azure").score, 100));
+test("unknown skill from unseen data", () => assert.deepEqual(got("Python", "Skills: Python, Solidity, Blender").x, ["Solidity", "Blender"]));
+test("brackets do not create junk skills", () =>
+  assert.deepEqual(got("Python", "Preferred:\n- AWS (EC2, S3)").x, ["AWS"]));
+test("custom rule", () => assert.equal(got("apache kafka", "Kafka", { custom: "Kafka = apache kafka" }).score, 100));
+test("ignore list", () => assert.equal(got("Python", "Python, Docker", { ignore: "docker" }).score, 100));
+test("empty input", () => assert.ok(analyze("", "Python").error));
+test("JD with no skills", () => assert.ok(analyze("Python", "we are a nice company").error));
+test("nothing matches gives 0", () => assert.equal(got("cooking", "Python, Docker").score, 0));
+test("very large input is fast", () => {
+  const t = Date.now(); got("Python Java ".repeat(2000), "Python, Docker ".repeat(500));
+  assert.ok(Date.now() - t < 4000);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

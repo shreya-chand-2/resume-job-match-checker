@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resume-Job Match Checker</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f5f6f8; color: #1c2330; }
+  main { max-width: 1000px; margin: auto; padding: 20px 16px 60px; }
+  h1 { margin: 0; font-size: 26px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: #fff; border: 1px solid #dde1e8; border-radius: 10px; padding: 14px; margin-top: 14px; }
+  textarea, input[type=text] { width: 100%; border: 1px solid #c8cdd7; border-radius: 8px; padding: 10px; font: inherit; }
+  textarea { min-height: 200px; resize: vertical; }
+  #custom { min-height: 70px; }
+  button { font: inherit; font-weight: 600; border: 1px solid #2457d6; border-radius: 8px; padding: 9px 18px; cursor: pointer; background: #fff; color: #2457d6; }
+  button.primary { background: #2457d6; color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
+  #score { font-size: 46px; font-weight: 800; }
+  progress { width: 100%; height: 14px; }
+  .chip { display: inline-block; border-radius: 20px; padding: 3px 12px; margin: 3px; background: #e3f4e8; color: #17602f; }
+  .chip.plain { background: #eceef2; color: #444; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 7px 6px; border-top: 1px solid #e6e9ee; vertical-align: top; }
+  .tag { font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .required { color: #b3261e; } .normal { color: #9a6200; } .preferred { color: #555e6e; }
+  small { color: #5d6675; }
+  .warn { color: #b3261e; display: block; font-size: 13px; }
+  #error { color: #b3261e; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Resume-Job Match Checker</h1>
+  <small>See how well your resume fits a job and what to add first. Runs fully on your computer.</small>
+
+  <div class="grid">
+    <div class="card"><h2>Resume</h2>
+      <textarea id="resume" placeholder="Paste resume text here"></textarea>
+      <input type="file" id="resumeFile" accept=".txt,.md">
+    </div>
+    <div class="card"><h2>Job description</h2>
+      <textarea id="jd" placeholder="Paste job description here"></textarea>
+      <input type="file" id="jdFile" accept=".txt,.md">
+    </div>
+  </div>
+
+  <details class="card">
+    <summary>Custom rules and settings</summary>
+    <p>Add skills or aliases, one per line, like <code>Kafka = apache kafka</code></p>
+    <textarea id="custom"></textarea>
+    <p>Skills to ignore (comma separated)</p>
+    <input type="text" id="ignore">
+    <p>Weights:
+      required <input type="number" id="wReq" value="3" min="0" step="0.5">
+      mentioned <input type="number" id="wNorm" value="2" min="0" step="0.5">
+      preferred <input type="number" id="wPref" value="1" min="0" step="0.5">
+    </p>
+  </details>
+
+  <div class="row">
+    <button class="primary" id="go">Check match</button>
+    <button id="sample">Load sample</button>
+    <button id="clear">Clear</button>
+    <span id="error" role="alert"></span>
+  </div>
+
+  <div id="out" hidden>
+    <div class="card">
+      <div id="score"></div>
+      <progress id="bar" max="100"></progress>
+      <div id="summary"></div>
+    </div>
+    <div class="card"><h2>Add these first</h2><div id="first"></div></div>
+    <div class="card"><h2>Missing skills, ranked by importance</h2><div style="overflow-x:auto" id="missing"></div></div>
+    <div class="card"><h2>Matched skills</h2><div id="matched"></div></div>
+    <div class="card"><h2>In your resume but not asked</h2><div id="extra"></div></div>
+  </div>
+</main>
+
+<script src="matcher.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+// Escape user text before putting it into the page
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function run() {
+  const weight = (id, fallback) => { const n = parseFloat($(id).value); return n >= 0 ? n : fallback; };
+  const r = Matcher.analyze($("resume").value, $("jd").value, {
+    custom: $("custom").value,
+    ignore: $("ignore").value,
+    weights: { required: weight("wReq", 3), normal: weight("wNorm", 2), preferred: weight("wPref", 1) }
+  });
+  $("error").textContent = r.error || "";
+  $("out").hidden = !!r.error;
+  if (r.error) return;
+
+  $("score").textContent = r.score + "%";
+  $("bar").value = r.score;
+  $("summary").textContent = `${r.matched.length} of ${r.matched.length + r.missing.length} requirements matched. `
+    + `Weighted score: ${r.earned} / ${r.total} points.`
+    + (r.matched.length + r.missing.length < 3 ? " Very few skills found, so treat this score with caution." : "");
+
+  const warn = x => x.warning ? `<span class="warn">${esc(x.warning)}</span>` : "";
+  $("first").innerHTML = r.missing.length
+    ? "<ol>" + r.missing.slice(0, 3).map(m => `<li><b>${esc(m.name)}</b> (+${m.gain}% match): ${esc(m.reasons.join(", "))}</li>`).join("") + "</ol>"
+      + "<small>Add a skill only if you really have it. Otherwise learn it first, in this order.</small>"
+    : "Nothing is missing.";
+  $("missing").innerHTML = r.missing.length
+    ? "<table><tr><th>#</th><th>Skill</th><th>Importance</th><th>Why</th><th>Gain</th></tr>"
+      + r.missing.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.name)}${warn(m)}</td><td class="tag ${m.level}">${m.level === "normal" ? "mentioned" : m.level}</td><td>${esc(m.reasons.join(", "))}</td><td>+${m.gain}%</td></tr>`).join("")
+      + "</table>"
+    : "None";
+  $("matched").innerHTML = r.matched.length
+    ? r.matched.map(m => `<span class="chip">${esc(m.name)}${m.note ? " <small>(" + esc(m.note) + ")</small>" : ""}</span>${warn(m)}`).join("")
+    : "None";
+  $("extra").innerHTML = r.extra.length ? r.extra.map(n => `<span class="chip plain">${esc(n)}</span>`).join("") : "None";
+}
+
+$("go").onclick = run;
+$("clear").onclick = () => { $("resume").value = $("jd").value = $("error").textContent = ""; $("out").hidden = true; };
+$("sample").onclick = () => {
+  $("resume").value = "Priya Sharma - 2nd year CSE\nSkills: JS, ReactJS, HTML5, CSS3, Python 3.11, MySQL, GitHub\nProjects: library app using node and express, MongoDB.\nI have no experience in Docker yet.";
+  $("jd").value = "Full Stack Developer Intern (React)\n\nRequirements:\n- JavaScript (ES6), React.js 18\n- Node.js and REST APIs\n- SQL\n- Git\n- Docker\n\nNice to have:\n- AWS or Azure\n- TypeScript\n- Good communication";
+  run();
+};
+for (const [file, box] of [["resumeFile", "resume"], ["jdFile", "jd"]])
+  $(file).onchange = async e => { if (e.target.files[0]) $(box).value = await e.target.files[0].text(); };
+</script>
+</body>
+</html>
